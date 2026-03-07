@@ -9,8 +9,8 @@ run(async () => {
     audio: await readFile('data/galileo.mp3'),
     providerOptions: {
       openai: {
-        //timestampGranularities: ['word'],
-        timestampGranularities: ['segment'],
+        timestampGranularities: ['word'],
+        //timestampGranularities: ['segment'],
       } satisfies OpenAITranscriptionModelOptions,
     },
   });
