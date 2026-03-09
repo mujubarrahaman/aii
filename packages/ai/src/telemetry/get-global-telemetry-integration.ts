@@ -1,8 +1,13 @@
 import type { Output } from '../generate-text/output';
 import type { ToolSet } from '../generate-text/tool-set';
 import { asArray } from '../util/as-array';
+import { otelIntegration } from './otel-event-handler';
 import type { TelemetryIntegration } from './telemetry-integration';
-import { getGlobalTelemetryIntegrations } from './telemetry-integration-registry';
+import {
+  getGlobalTelemetryIntegrations,
+  hasIntegration,
+  registerTelemetryIntegration,
+} from './telemetry-integration-registry';
 
 /**
  * Wraps a telemetry integration with bound methods.
@@ -17,8 +22,10 @@ export function bindTelemetryIntegration(
     onStepStart: integration.onStepStart?.bind(integration),
     onToolCallStart: integration.onToolCallStart?.bind(integration),
     onToolCallFinish: integration.onToolCallFinish?.bind(integration),
+    onChunk: integration.onChunk?.bind(integration),
     onStepFinish: integration.onStepFinish?.bind(integration),
     onFinish: integration.onFinish?.bind(integration),
+    onError: integration.onError?.bind(integration),
   };
 }
 
@@ -36,6 +43,10 @@ export function getGlobalTelemetryIntegration<
 >(): (
   integrations: TelemetryIntegration | Array<TelemetryIntegration> | undefined,
 ) => TelemetryIntegration {
+  if (!hasIntegration(otelIntegration)) {
+    registerTelemetryIntegration(otelIntegration);
+  }
+
   const globalIntegrations = getGlobalTelemetryIntegrations();
 
   return (
@@ -45,7 +56,9 @@ export function getGlobalTelemetryIntegration<
       | undefined,
   ): TelemetryIntegration => {
     const localIntegrations = asArray(integrations);
-    const allIntegrations = [...globalIntegrations, ...localIntegrations];
+    const allIntegrations = [...globalIntegrations, ...localIntegrations].map(
+      bindTelemetryIntegration,
+    );
 
     function createTelemetryComposite<EVENT>(
       getListenerFromIntegration: (
@@ -76,10 +89,12 @@ export function getGlobalTelemetryIntegration<
       onToolCallFinish: createTelemetryComposite(
         integration => integration.onToolCallFinish,
       ),
+      onChunk: createTelemetryComposite(integration => integration.onChunk),
       onStepFinish: createTelemetryComposite(
         integration => integration.onStepFinish,
       ),
       onFinish: createTelemetryComposite(integration => integration.onFinish),
+      onError: createTelemetryComposite(integration => integration.onError),
     };
   };
 }
